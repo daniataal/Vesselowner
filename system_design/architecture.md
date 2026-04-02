@@ -12,6 +12,8 @@ graph TD;
     OSM[OpenStreetMap Data] -->|Terminal Polygons| DB
     News[Commodity News RSS] -->|Name Entity Recognition| Matcher[Entity Matching Service]
     Comtrade[UN Comtrade API] -->|Historical Weights| Matcher
+    DE[Decision Engine] -->|Route Optimization| DB
+    DE -->|Logistics Control| Front
 
     %% Internal Services
     Listener -->|Cache Pos/Draught| Redis[(Redis In-Memory)]

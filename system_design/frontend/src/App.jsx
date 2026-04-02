@@ -87,6 +87,161 @@ const getFlagFromMMSI = (mmsi) => {
 };
 
 const API_BASE_URL = 'http://localhost:8000/api';
+const DECISION_ENGINE_URL = 'http://localhost:8002';
+
+const RoutingDashboard = () => {
+  const [chokepoints, setChokepoints] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
+  const [hubs, setHubs] = useState([]);
+  const [simResult, setSimResult] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const [cpRes, supRes, hubRes] = await Promise.all([
+          axios.get(`${DECISION_ENGINE_URL}/routes/chokepoints`),
+          axios.get(`${DECISION_ENGINE_URL}/network/suppliers`),
+          axios.get(`${DECISION_ENGINE_URL}/network/hubs`)
+        ]);
+        setChokepoints(cpRes.data);
+        setSuppliers(supRes.data);
+        setHubs(hubRes.data);
+      } catch (err) {
+        console.error("Error fetching routing data:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, []);
+
+  const simulateReroute = async (origin, dest, commodity) => {
+    try {
+      const res = await axios.post(`${DECISION_ENGINE_URL}/decision/reroute`, {
+        origin_region: origin,
+        destination_region: dest,
+        commodity: commodity,
+        blocked_chokepoints: chokepoints.filter(cp => cp.status === 'closed').map(cp => cp.id)
+      });
+      setSimResult(res.data);
+    } catch (err) {
+      alert("Reroute simulation failed. Check Decision Engine status.");
+    }
+  };
+
+  if (loading) return <div className="routing-dashboard">Loading Logistics Intelligence...</div>;
+
+  return (
+    <div className="routing-dashboard">
+      <div className="rd-header">
+        <h1 style={{margin: 0, fontSize: '2rem', fontWeight: 800}}>Logistics Control & Routing</h1>
+        <p style={{color: '#64748b', marginTop: '0.5rem'}}>Distributed Commodities Dashboard — "Kubernetes for Logistics"</p>
+      </div>
+
+      <div className="rd-grid">
+        {/* Chokepoint Status */}
+        <div className="rd-card">
+          <h3><span style={{fontSize: '1.2rem'}}>⚠️</span> Maritime Chokepoints</h3>
+          {chokepoints.map(cp => (
+            <div key={cp.id} className="chokepoint-item">
+              <div>
+                <strong style={{display: 'block'}}>{cp.name}</strong>
+                <small style={{color: '#64748b'}}>{cp.current_threat || 'No active threats'}</small>
+              </div>
+              <span className={`chokepoint-status status-${cp.status.toLowerCase()}`}>
+                {cp.status}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {/* Global Suppliers */}
+        <div className="rd-card">
+          <h3><span style={{fontSize: '1.2rem'}}>🏗️</span> Verified Suppliers Network</h3>
+          <div style={{maxHeight: '400px', overflowY: 'auto'}}>
+            {suppliers.map(s => (
+              <div key={s.id} className="supplier-card">
+                <h4>{s.company_name}</h4>
+                <div className="supplier-meta">
+                  <span>📍 {s.country}</span>
+                  <span className="verification-badge">
+                    {s.verification_status === 'trusted' ? '✅ Trusted' : '👤 Verified'}
+                  </span>
+                  <span>📦 {s.commodities.join(', ')}</span>
+                </div>
+                <button 
+                  onClick={() => alert(`Contacting ${s.company_name} via ${s.contact.email}. Secure SWIFT/LC channel established.`)}
+                  style={{marginTop: '0.75rem', fontSize: '0.7rem', padding: '4px 8px', borderRadius: '4px', border: '1px solid #3b82f6', background: 'transparent', color: '#3b82f6', cursor: 'pointer', fontWeight: 600}}
+                >
+                  CONTACT COMMERICAL DESK
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Distribution Hubs */}
+        <div className="rd-card">
+          <h3><span style={{fontSize: '1.2rem'}}>⚓</span> Strategic Distribution Hubs</h3>
+          {hubs.map(hub => (
+            <div key={hub.id} style={{marginBottom: '1rem', paddingBottom: '1rem', borderBottom: '1px solid #f1f5f9'}}>
+              <div style={{display: 'flex', justifyContent: 'space-between'}}>
+                <strong>{hub.name}</strong>
+                <small style={{color: '#3b82f6', fontWeight: 600}}>{hub.storage_capacity_mbbls}M BBL Tankage</small>
+              </div>
+              <div style={{fontSize: '0.8rem', color: '#64748b', marginTop: '4px'}}>
+                Capabilities: {hub.capabilities.join(', ')}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Reroute Simulator */}
+      <div className="reroute-sim">
+        <h3 style={{color: 'white', border: 'none'}}><span style={{fontSize: '1.2rem'}}>⚡</span> Crisis Reroute Simulator</h3>
+        <p style={{color: '#94a3b8', fontSize: '0.9rem'}}>Simulate a chokepoint closure and calculate alternative distributed routing paths.</p>
+        
+        <div className="sim-controls">
+           <select id="sim-origin" className="vp-btn" style={{background: '#334155', border: '1px solid #475569'}}>
+              <option value="Persian Gulf">Origin: Persian Gulf</option>
+              <option value="South America">Origin: South America</option>
+           </select>
+           <select id="sim-dest" className="vp-btn" style={{background: '#334155', border: '1px solid #475569'}}>
+              <option value="Northwest Europe">Dest: Europe</option>
+              <option value="East Asia">Dest: East Asia</option>
+           </select>
+           <button className="sim-btn" onClick={() => simulateReroute('Persian Gulf', 'Northwest Europe', 'crude_oil')}>
+              RUN DISTRIBUTION ALGORITHM
+           </button>
+        </div>
+
+        {simResult && (
+          <div className="sim-result">
+            <div style={{fontWeight: 700, fontSize: '1.1rem', marginBottom: '0.5rem'}}>
+              Recommendation: {simResult.recommendation}
+            </div>
+            {simResult.alternative_plans.map((plan, i) => (
+              <div key={i} className="sim-plan">
+                <div style={{display: 'flex', justifyContent: 'space-between'}}>
+                  <strong>{plan.route_name}</strong>
+                  <span style={{color: '#10b981', fontWeight: 700}}>{plan.risk_level.toUpperCase()} RISK</span>
+                </div>
+                <div style={{fontSize: '0.85rem', marginTop: '0.5rem'}}>
+                  Estimated: {plan.total_estimated_days} days • Cost Factor: {plan.total_cost_factor}x
+                </div>
+                <div style={{fontSize: '0.8rem', color: '#94a3b8', marginTop: '0.5rem'}}>
+                  Strategy: {plan.strategy}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
 
 const VesselProfile = ({ vessel, allVessels, onClose }) => {
   const [activeTab, setActiveTab] = useState('voyage');
@@ -125,9 +280,9 @@ const VesselProfile = ({ vessel, allVessels, onClose }) => {
           <span style={{fontSize:'1rem'}}>🚢</span> {typeStr} | IMO {imo}
         </div>
         <div className="vp-buttons">
-          <button className="vp-btn" onClick={() => showToast('Added to Fleet')}>Add to fleet</button>
-          <button className="vp-btn" onClick={() => showToast('Tracking Initiated')}>Track</button>
-          <button className="vp-btn" onClick={() => showToast('Upload Photo Dialog')}>Upload photo</button>
+          <button className="vp-btn" onClick={() => showToast('Managed via Fleet Control Hub')}>Fleet+</button>
+          <button className="vp-btn" onClick={() => showToast('24/7 Monitoring Active')}>Track</button>
+          <button className="vp-btn" style={{background: '#3b82f6'}} onClick={() => { showToast('Initiating Crisis Reroute Algorithm...'); }}>Reroute</button>
         </div>
         <div className="vp-tabs">
           <div className={`vp-tab ${activeTab === 'voyage' ? 'active' : ''}`} onClick={() => setActiveTab('voyage')}>Current voyage</div>
@@ -381,6 +536,7 @@ function App() {
   const [mapContext, setMapContext] = useState(null);
   const [selectedMmsi, setSelectedMmsi] = useState(null);
   const [filterType, setFilterType] = useState('All');
+  const [view, setView] = useState('map'); // 'map' or 'routing'
 
   const filteredVessels = vessels.filter(v => {
     if (filterType === 'Tankers' && (v.type < 80 || v.type > 89)) return false;
@@ -432,141 +588,173 @@ function App() {
   };
 
   return (
-    <div className="app-container">
-      <div className="map-container">
-        <MapContainer center={[25.0, 55.0]} zoom={4} style={{ height: '100%', width: '100%' }} theme="dark" ref={setMapContext}>
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-            url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-            subdomains="abcd"
-          />
-          
-          {terminals && (
-            <GeoJSON 
-              data={terminals} 
-              style={geoJsonStyle}
-              onEachFeature={(feature, layer) => {
-                if (feature.properties) {
-                  layer.bindPopup(`<b>${feature.properties.name}</b><br/>Type: ${feature.properties.facility_type}`);
-                }
-              }}
-            />
-          )}
-
-          <MarkerClusterGroup chunkedLoading maxClusterRadius={60}>
-            {filteredVessels.filter(v => v.mmsi !== selectedMmsi).map(vessel => (
-              vessel.lat && vessel.lon && (
-                <Marker 
-                  key={vessel.mmsi} 
-                  position={[vessel.lat, vessel.lon]} 
-                  icon={createVesselIcon(vessel.heading, vessel.type)}
-                  eventHandlers={{ click: () => setSelectedMmsi(vessel.mmsi) }}
-                />
-              )
-            ))}
-          </MarkerClusterGroup>
-
-          {vessels.find(v => v.mmsi === selectedMmsi) && (() => {
-            const activeVessel = vessels.find(v => v.mmsi === selectedMmsi);
-            return (
-              <Marker 
-                key={`active-${activeVessel.mmsi}`}
-                position={[activeVessel.lat, activeVessel.lon]} 
-                icon={createVesselIcon(activeVessel.heading, activeVessel.type)}
-                eventHandlers={{ click: () => setSelectedMmsi(null) }}
-              />
-            );
-          })()}
-        </MapContainer>
+    <div className="app-container" style={{flexDirection: 'column'}}>
+      <div className="top-nav" style={{height: '60px', background: '#0f172a', borderBottom: '1px solid #1e293b', display: 'flex', alignItems: 'center', padding: '0 1.5rem', justifyContent: 'space-between'}}>
+        <div style={{display: 'flex', alignItems: 'center', gap: '1rem'}}>
+           <div style={{fontSize: '1.5rem', fontWeight: 900, color: 'white', letterSpacing: '-1px'}}>VESSEL<span style={{color: '#3b82f6'}}>OWNER</span></div>
+           <div style={{height: '24px', width: '1px', background: '#334155'}}></div>
+           <nav style={{display: 'flex', gap: '1rem'}}>
+              <button 
+                onClick={() => setView('map')}
+                style={{background: 'transparent', border: 'none', color: view === 'map' ? 'white' : '#64748b', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem'}}
+              >
+                LIVE MAP
+              </button>
+              <button 
+                onClick={() => setView('routing')}
+                style={{background: 'transparent', border: 'none', color: view === 'routing' ? 'white' : '#64748b', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem'}}
+              >
+                LOGISTICS CONTROL
+              </button>
+           </nav>
+        </div>
+        <div style={{color: '#10b981', fontSize: '0.8rem', fontWeight: 600}}>
+          ● SYSTEM ONLINE: {vessels.length} VESSELS TRACKED
+        </div>
       </div>
-      
-      {selectedMmsi ? (
-        <div className="sidebar" style={{ background: '#f8fafc', color: '#0f172a', padding: 0 }}>
-          {vessels.find(vx => vx.mmsi === selectedMmsi) && (
-            <VesselProfile 
-              vessel={vessels.find(vx => vx.mmsi === selectedMmsi)} 
-              allVessels={vessels}
-              onClose={() => setSelectedMmsi(null)} 
-            />
-          )}
-        </div>
-      ) : (
-        <div className="sidebar">
-          <h2>Live Trade Intelligence</h2>
-          
-          <input 
-            type="text" 
-            placeholder="Search Vessel by Name or MMSI..." 
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            style={{
-              width: '100%', boxSizing: 'border-box', padding: '0.75rem', marginBottom: '1rem', 
-              borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', 
-              color: '#f8fafc', outline: 'none'
-            }}
-          />
 
-          <div style={{display: 'flex', gap: '0.5rem', marginBottom: '1.5rem', overflowX: 'auto'}}>
-             <button onClick={() => setFilterType('All')} style={{flex: 1, padding: '0.5rem', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 600, color: 'white', background: filterType === 'All' ? '#38bdf8' : '#334155'}}>All</button>
-             <button onClick={() => setFilterType('Tankers')} style={{flex: 1, padding: '0.5rem', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 600, color: 'white', background: filterType === 'Tankers' ? '#ef4444' : '#334155'}}>Tankers</button>
-             <button onClick={() => setFilterType('Cargo')} style={{flex: 1, padding: '0.5rem', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 600, color: 'white', background: filterType === 'Cargo' ? '#f59e0b' : '#334155'}}>Cargo</button>
-             <button onClick={() => setFilterType('Others')} style={{flex: 1, padding: '0.5rem', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 600, color: 'white', background: filterType === 'Others' ? '#3b82f6' : '#334155'}}>Others</button>
-          </div>
+      <div style={{display: 'flex', flex: 1, overflow: 'hidden'}}>
+        {view === 'map' ? (
+          <>
+            <div className="map-container">
+              <MapContainer center={[25.0, 55.0]} zoom={4} style={{ height: '100%', width: '100%' }} theme="dark" ref={setMapContext}>
+                <TileLayer
+                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+                  url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+                  subdomains="abcd"
+                />
+                
+                {terminals && (
+                  <GeoJSON 
+                    data={terminals} 
+                    style={geoJsonStyle}
+                    onEachFeature={(feature, layer) => {
+                      if (feature.properties) {
+                        layer.bindPopup(`<b>${feature.properties.name}</b><br/>Type: ${feature.properties.facility_type}`);
+                      }
+                    }}
+                  />
+                )}
 
-          {searchQuery && (
-            <div style={{marginBottom: '1rem'}}>
-              <h3 style={{fontSize: '0.9rem', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '0.5rem'}}>Search Results</h3>
-              {filteredVessels.slice(0, 5).map(v => (
-                  <div 
-                      key={v.mmsi} 
-                      onClick={() => {
-                        setSelectedMmsi(v.mmsi);
-                        if (mapContext) {
-                          mapContext.flyTo([v.lat, v.lon], 12);
-                          setTimeout(() => setSearchQuery(''), 200);
-                        }
-                      }}
-                      style={{padding: '0.75rem', background: '#334155', marginBottom: '0.5rem', cursor: 'pointer', borderRadius: '6px'}}
-                  >
-                      <b style={{color: '#f8fafc'}}>{v.name !== 'Unknown' ? v.name : `MMSI: ${v.mmsi}`}</b>
-                      <div style={{fontSize: '0.8rem', color: '#cbd5e1', marginTop: '4px'}}>
-                        Type: {v.type >= 80 && v.type <= 89 ? 'Tanker' : v.type >= 70 && v.type <= 79 ? 'Cargo' : 'Other'} • Pos: {v.lat.toFixed(2)}, {v.lon.toFixed(2)}
-                      </div>
-                  </div>
-              ))}
-              {filteredVessels.length === 0 && (
-                  <div style={{color: '#94a3b8', fontSize: '0.9rem'}}>No vessels found.</div>
-              )}
+                <MarkerClusterGroup chunkedLoading maxClusterRadius={60}>
+                  {filteredVessels.filter(v => v.mmsi !== selectedMmsi).map(vessel => (
+                    vessel.lat && vessel.lon && (
+                      <Marker 
+                        key={vessel.mmsi} 
+                        position={[vessel.lat, vessel.lon]} 
+                        icon={createVesselIcon(vessel.heading, vessel.type)}
+                        eventHandlers={{ click: () => setSelectedMmsi(vessel.mmsi) }}
+                      />
+                    )
+                  ))}
+                </MarkerClusterGroup>
+
+                {vessels.find(v => v.mmsi === selectedMmsi) && (() => {
+                  const activeVessel = vessels.find(v => v.mmsi === selectedMmsi);
+                  return (
+                    <Marker 
+                      key={`active-${activeVessel.mmsi}`}
+                      position={[activeVessel.lat, activeVessel.lon]} 
+                      icon={createVesselIcon(activeVessel.heading, activeVessel.type)}
+                      eventHandlers={{ click: () => setSelectedMmsi(null) }}
+                    />
+                  );
+                })()}
+              </MapContainer>
             </div>
-          )}
+            
+            {selectedMmsi ? (
+              <div className="sidebar" style={{ background: '#f8fafc', color: '#0f172a', padding: 0 }}>
+                {vessels.find(vx => vx.mmsi === selectedMmsi) && (
+                  <VesselProfile 
+                    vessel={vessels.find(vx => vx.mmsi === selectedMmsi)} 
+                    allVessels={vessels}
+                    onClose={() => setSelectedMmsi(null)} 
+                  />
+                )}
+              </div>
+            ) : (
+              <div className="sidebar">
+                <h2>Live Trade Intelligence</h2>
+                
+                <input 
+                  type="text" 
+                  placeholder="Search Vessel by Name or MMSI..." 
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  style={{
+                    width: '100%', boxSizing: 'border-box', padding: '0.75rem', marginBottom: '1rem', 
+                    borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', 
+                    color: '#f8fafc', outline: 'none'
+                  }}
+                />
 
-          {!searchQuery && (
-            <>
-              <h3 style={{fontSize: '0.9rem', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '0.5rem'}}>Recent Activity</h3>
-              {events.length === 0 ? (
-                <p style={{color: '#94a3b8'}}>Listening for terminal draught events...</p>
-              ) : (
-                events.map(event => (
-                  <div key={event.event_id} className={`event-card ${event.event_type.includes('LOAD') ? 'load' : 'unload'}`}>
-                    <div className="event-header">
-                      <span>{new Date(event.event_time).toLocaleString()}</span>
-                      <span>Term ID: {event.terminal_id}</span>
-                    </div>
-                    <div className="event-title">
-                      {event.event_type}
-                    </div>
-                    <div className="event-details">
-                      MMSI: {event.mmsi} <br/>
-                      Draught: {event.draught_before.toFixed(1)}m → {event.draught_after.toFixed(1)}m <br/>
-                      {event.predicted_commodity && <span style={{color: '#34d399'}}>Commodity: {event.predicted_commodity}</span>}
-                    </div>
+                <div style={{display: 'flex', gap: '0.5rem', marginBottom: '1.5rem', overflowX: 'auto'}}>
+                   <button onClick={() => setFilterType('All')} style={{flex: 1, padding: '0.5rem', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 600, color: 'white', background: filterType === 'All' ? '#38bdf8' : '#334155'}}>All</button>
+                   <button onClick={() => setFilterType('Tankers')} style={{flex: 1, padding: '0.5rem', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 600, color: 'white', background: filterType === 'Tankers' ? '#ef4444' : '#334155'}}>Tankers</button>
+                   <button onClick={() => setFilterType('Cargo')} style={{flex: 1, padding: '0.5rem', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 600, color: 'white', background: filterType === 'Cargo' ? '#f59e0b' : '#334155'}}>Cargo</button>
+                   <button onClick={() => setFilterType('Others')} style={{flex: 1, padding: '0.5rem', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 600, color: 'white', background: filterType === 'Others' ? '#3b82f6' : '#334155'}}>Others</button>
+                </div>
+
+                {searchQuery && (
+                  <div style={{marginBottom: '1rem'}}>
+                    <h3 style={{fontSize: '0.9rem', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '0.5rem'}}>Search Results</h3>
+                    {filteredVessels.slice(0, 5).map(v => (
+                        <div 
+                            key={v.mmsi} 
+                            onClick={() => {
+                              setSelectedMmsi(v.mmsi);
+                              if (mapContext) {
+                                mapContext.flyTo([v.lat, v.lon], 12);
+                                setTimeout(() => setSearchQuery(''), 200);
+                              }
+                            }}
+                            style={{padding: '0.75rem', background: '#334155', marginBottom: '0.5rem', cursor: 'pointer', borderRadius: '6px'}}
+                        >
+                            <b style={{color: '#f8fafc'}}>{v.name !== 'Unknown' ? v.name : `MMSI: ${v.mmsi}`}</b>
+                            <div style={{fontSize: '0.8rem', color: '#cbd5e1', marginTop: '4px'}}>
+                              Type: {v.type >= 80 && v.type <= 89 ? 'Tanker' : v.type >= 70 && v.type <= 79 ? 'Cargo' : 'Other'} • Pos: {v.lat.toFixed(2)}, {v.lon.toFixed(2)}
+                            </div>
+                        </div>
+                    ))}
+                    {filteredVessels.length === 0 && (
+                        <div style={{color: '#94a3b8', fontSize: '0.9rem'}}>No vessels found.</div>
+                    )}
                   </div>
-                ))
-              )}
-            </>
-          )}
-        </div>
-      )}
+                )}
+
+                {!searchQuery && (
+                  <>
+                    <h3 style={{fontSize: '0.9rem', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '0.5rem'}}>Recent Activity</h3>
+                    {events.length === 0 ? (
+                      <p style={{color: '#94a3b8'}}>Listening for terminal draught events...</p>
+                    ) : (
+                      events.map(event => (
+                        <div key={event.event_id} className={`event-card ${event.event_type.includes('LOAD') ? 'load' : 'unload'}`}>
+                          <div className="event-header">
+                            <span>{new Date(event.event_time).toLocaleString()}</span>
+                            <span>Term ID: {event.terminal_id}</span>
+                          </div>
+                          <div className="event-title">
+                            {event.event_type}
+                          </div>
+                          <div className="event-details">
+                            MMSI: {event.mmsi} <br/>
+                            Draught: {event.draught_before.toFixed(1)}m → {event.draught_after.toFixed(1)}m <br/>
+                            {event.predicted_commodity && <span style={{color: '#34d399'}}>Commodity: {event.predicted_commodity}</span>}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </>
+        ) : (
+          <RoutingDashboard />
+        )}
+      </div>
     </div>
   );
 }

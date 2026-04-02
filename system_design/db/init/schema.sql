@@ -62,6 +62,50 @@ CREATE TABLE predicted_trades (
     news_mentions JSONB -- Context from Reuters/Nasdaq via RSS
 );
 
+-- 4. Global Logistics & Routing (Kubernetes for Commodities)
+
+CREATE TABLE global_suppliers (
+    supplier_id VARCHAR(50) PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    country_iso VARCHAR(3),
+    commodities TEXT[], -- e.g. ['crude_oil', 'sugar']
+    verification_status VARCHAR(50) DEFAULT 'unverified',
+    risk_score FLOAT DEFAULT 50.0,
+    contact_email VARCHAR(255),
+    notes TEXT
+);
+
+CREATE TABLE global_buyers (
+    buyer_id VARCHAR(50) PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    country_iso VARCHAR(3),
+    commodities_needed TEXT[],
+    verification_status VARCHAR(50) DEFAULT 'unverified',
+    risk_score FLOAT DEFAULT 50.0,
+    contact_email VARCHAR(255),
+    notes TEXT
+);
+
+CREATE TABLE rerouting_plans (
+    plan_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    mmsi INT REFERENCES vessels(mmsi),
+    original_route_id VARCHAR(100),
+    alternative_route_id VARCHAR(100),
+    risk_level VARCHAR(50),
+    strategy TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE verification_logs (
+    log_id SERIAL PRIMARY KEY,
+    entity_id VARCHAR(50),
+    entity_type VARCHAR(20), -- 'supplier' or 'buyer'
+    verified_by VARCHAR(100),
+    verification_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    status VARCHAR(50),
+    findings TEXT
+);
+
 -- Indexes for performance (Scalability)
 CREATE INDEX idx_terminals_geom ON terminals USING GIST (polygon);
 CREATE INDEX idx_ais_positions_geom ON ais_positions USING GIST (location);
